@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../web/index.html'),'utf8');
 function setup(backend){
  const elements={};
- for(const id of ['buttonHintsToggle','buttonTooltip','message','count','empty','accountList','dialog','dialogTitle','dialogText','dialogOK','dialogCancel'])elements[id]={hidden:true,style:{},addEventListener(){}};
+ for(const id of ['buttonHintsToggle','buttonTooltip','message','count','empty','accountList','dialog','dialogTitle','dialogText','dialogOK','dialogCancel','dialogAlternative'])elements[id]={hidden:true,style:{},addEventListener(){}};
  const global={document:{querySelectorAll(){return []},addEventListener(){},getElementById:id=>elements[id]},useAccount:backend,getAccounts:async()=> '[]',MutationObserver:class {observe(){}},setTimeout,clearTimeout,setInterval:()=>0};
  // In WebView, window IS the global object. A separate window mock misses collisions.
  global.window=global;
@@ -17,7 +17,7 @@ function setup(backend){
 const flush=()=>new Promise(r=>setImmediate(r));
 test('confirmation closes; backend called once; success dialog dismisses',async()=>{
  let calls=0,finish;
- const h=setup(id=>{assert.equal(id,'test-account');calls++;return new Promise(r=>finish=r)});
+ const h=setup((id,launch)=>{assert.equal(launch,true);assert.equal(id,'test-account');calls++;return new Promise(r=>finish=r)});
  const pending=h.run();
  assert.equal(calls,0);
  h.elements.dialogOK.onclick();
@@ -69,4 +69,20 @@ test('移除失敗顯示錯誤且可重試',async()=>{
  assert.equal(h.elements.message.textContent,'寫入失敗');
  pending=vm.runInContext("removeAccount('test-account')",h.context);
  assert.equal(h.elements.dialog.hidden,false);h.elements.dialogCancel.onclick();await pending;
+});
+
+test('套用後不啟動會傳入 false，完成對話框隱藏第三選項',async()=>{
+ let calls=0;
+ const h=setup(async(id,launch)=>{assert.equal(id,'test-account');assert.equal(launch,false);calls++;return {email:'test@example.com'}});
+ const pending=h.run();
+ assert.equal(h.elements.dialogCancel.hidden,false);
+ assert.equal(h.elements.dialogOK.textContent,'套用後啟動');
+ assert.equal(h.elements.dialogAlternative.hidden,false);
+ assert.equal(h.elements.dialogAlternative.textContent,'套用後不啟動');
+ h.elements.dialogAlternative.onclick();await flush();
+ assert.equal(calls,1);
+ assert.equal(h.elements.dialogTitle.textContent,'套用完成');
+ assert.equal(h.elements.dialogAlternative.hidden,true);
+ h.elements.dialogOK.onclick();await pending;
+ assert.equal(h.elements.dialogAlternative.onclick,null);
 });

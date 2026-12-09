@@ -20,8 +20,13 @@
     <footer><button class="about-link" onclick="openAbout()">About</button><span id="appVersion"><!-- APP_VERSION --></span></footer>
   </main>
 <div id="message" class="message" role="status" aria-live="polite" aria-atomic="true"></div>
-<div id="dialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" tabindex="-1" hidden><div class="dialog"><h3 id="dialogTitle"></h3><p id="dialogText"></p><div class="dialog-actions"><button id="dialogCancel" class="dialog-cancel">取消</button><button id="dialogOK" class="dialog-ok">確認套用</button></div></div></div>
-<div id="settingsDialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Codex 環境設定" tabindex="-1" hidden><form class="dialog settings-dialog" onsubmit="saveSettings(event)"><h3>Codex 環境設定</h3><p id="settingsEmail"></p><label for="settingsHome">CODEX_HOME</label><input id="settingsHome" type="text" autocomplete="off"><label for="settingsData">USER_DATA_DIR</label><input id="settingsData" type="text" autocomplete="off"><p class="settings-hint">留空會填入系統預設值，儲存後於下次套用生效。</p><div class="dialog-actions"><button type="button" class="dialog-cancel" onclick="closeSettings()">取消</button><button id="settingsSave" type="submit" class="dialog-ok">儲存</button></div></form></div>
+<div id="dialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" tabindex="-1" hidden><div class="dialog"><h3 id="dialogTitle"></h3><p id="dialogText"></p><div class="dialog-actions"><button id="dialogCancel" class="dialog-cancel">取消</button><button id="dialogOK" class="dialog-ok">確認套用</button><button id="dialogAlternative" class="dialog-ok" hidden></button></div></div></div>
+<div id="settingsDialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Codex 環境設定" tabindex="-1" hidden><form class="dialog settings-dialog" onsubmit="saveSettings(event)"><h3>Codex 環境設定</h3><div class="settings-account-row">
+  <p id="settingsEmail"></p>
+  <button id="settingsRelogin" type="button" class="detect">重新登入</button>
+  <button id="settingsCancelLogin" type="button" class="detect" hidden>取消登入</button>
+</div>
+<p id="settingsLoginStatus" role="status"></p><label for="settingsHome">CODEX_HOME</label><input id="settingsHome" type="text" autocomplete="off"><label for="settingsData">USER_DATA_DIR</label><input id="settingsData" type="text" autocomplete="off"><p class="settings-hint">留空會填入系統預設值，儲存後於下次套用生效。</p><div class="dialog-actions"><button type="button" class="dialog-cancel" onclick="closeSettings()">取消</button><button id="settingsSave" type="submit" class="dialog-ok">儲存</button></div></form></div>
 <div id="resetDialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="用量重置" tabindex="-1" hidden><div class="dialog"><h3>用量重置</h3><p id="resetEmail"></p><p id="resetCount"><span id="resetSpinner" class="reset-spinner" hidden></span><span id="resetCountText">讀取中…</span></p><p class="reset-hint">長按 2 秒使用 1 次重置，無法復原。</p><div id="resetCredits"></div><div class="dialog-actions"><button id="resetClose" class="dialog-cancel" onclick="closeReset()">關閉</button></div></div></div>
 <div id="billingDialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="billingTitle" tabindex="-1" hidden><section class="dialog billing-dialog"><h3 id="billingTitle">帳單與收據</h3><p id="billingEmail"></p><p class="billing-hint">下載會在瀏覽器開啟 Stripe 帳單頁，可於該頁下載 PDF 或收據。</p><div class="billing-toolbar"><button id="billingQuery" class="detect" onclick="handleQueryBilling()">查詢帳單</button><span id="billingSpinner" class="reset-spinner" aria-hidden="true" hidden></span></div><p id="billingMessage" class="billing-message" role="status" aria-live="polite"></p><div id="billingList" class="billing-list" aria-busy="false"><table id="billingTable" hidden><caption class="billing-caption">帳單交易紀錄</caption><thead><tr><th scope="col">日期</th><th scope="col">產品</th><th scope="col">金額</th><th scope="col">狀態</th><th scope="col">下載</th></tr></thead><tbody id="billingRows"></tbody></table></div><div class="billing-bottom"><button id="billingMore" class="detect" onclick="handleQueryBilling(true)" hidden>載入較早紀錄</button><button id="billingClose" class="dialog-cancel" onclick="closeBilling()">關閉</button></div></section></div>
 <div id="aboutDialog" class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="關於 CodexSwitch" tabindex="-1" hidden><div class="dialog about-dialog"><div class="about-heading"><h3>關於 CodexSwitch</h3><label class="hint-switch"><span>按鈕提示</span><input id="buttonHintsToggle" type="checkbox" role="switch" checked onchange="toggleButtonHints(this.checked)"><span class="switch-track" aria-hidden="true"></span></label></div><p>CodexSwitch</p><p id="aboutVersion"></p><p><button class="about-github" onclick="handleOpenGitHub()">GitHub 專案</button></p><p id="updateStatus"></p><div id="updateProgress" class="update-progress" hidden><span></span></div><div class="dialog-actions"><button class="dialog-cancel" onclick="closeAbout()">關閉</button><button id="forceUpdateButton" class="dialog-cancel" onclick="handleForceUpdate()">強制更新</button><button id="updateButton" class="dialog-ok" onclick="handleCheckForUpdate()">檢查更新</button></div></div></div>
@@ -43,7 +48,7 @@ async function toggleButtonHints(enabled){
 }
 const buttonHints={
  'loginButton':'開啟瀏覽器登入 Codex 帳號','cancelLoginButton':'取消目前登入流程',
- 'dialogCancel':'取消操作','dialogOK':'確認套用帳號','resetClose':'關閉用量重置',
+ 'dialogCancel':'取消操作','dialogOK':'確認目前操作','dialogAlternative':'套用帳號與環境設定，但不啟動 Codex App','resetClose':'關閉用量重置',
  'forceUpdateButton':'直接下載並安裝最新正式版，即使版本相同也重新安裝',
  'updateButton':'檢查 GitHub Releases 是否有新版本', 'settingsSave':'儲存 Codex 環境設定，下次套用時生效'
 };
@@ -553,6 +558,9 @@ let settingsAccountID='';
 let settingsDefaults={};
 let settingsView=0;
 let settingsSaving=false;
+let settingsRelogging=false;
+$('settingsRelogin')?.addEventListener('click',()=>runLogin(settingsAccountID));
+$('settingsCancelLogin')?.addEventListener('click',()=>handleCancelLogin(true));
 async function openSettings(id) {
  if(activeModal || applyBusy || removeBusy)return;
  const account=accountRows.find(a=>a.id===id);
@@ -561,9 +569,10 @@ async function openSettings(id) {
  const view=++settingsView;
  settingsAccountID=id;
  $('settingsEmail').textContent=account.email;
+ $('settingsLoginStatus').textContent='';
  $('settingsHome').value=account.codex_home||'';
  $('settingsData').value=account.user_data_dir||'';
- for(const id of ['settingsHome','settingsData','settingsSave'])$(id).disabled=true;
+ for(const id of ['settingsHome','settingsData','settingsSave','settingsRelogin'])$(id).disabled=true;
  try {
   const raw=await window.getAccountDefaults();
   if(view!==settingsView || activeModal!=='settingsDialog')return;
@@ -573,17 +582,18 @@ async function openSettings(id) {
  } catch(e){if(view===settingsView){closeModal('settingsDialog');setMessage(e.message||String(e),'error');}}
  finally{
   if(view===settingsView){
-   for(const id of ['settingsHome','settingsData','settingsSave'])$(id).disabled=false;
+   for(const id of ['settingsHome','settingsData','settingsSave','settingsRelogin'])$(id).disabled=false;
    if(document.activeElement===$('settingsDialog'))$('settingsHome').focus();
   }
  }
 }
-function closeSettings(){if(!settingsSaving){settingsView++;closeModal('settingsDialog');}}
+function closeSettings(){if(!settingsSaving&&!settingsRelogging){settingsView++;closeModal('settingsDialog');}}
 async function saveSettings(event) {
  event.preventDefault();
  const button=$('settingsSave');
  if(button.disabled)return;
  button.disabled=true;settingsSaving=true;
+ $('settingsRelogin').disabled=true;
  try {
   $('settingsHome').value=$('settingsHome').value.trim()||settingsDefaults.codex_home;
   $('settingsData').value=$('settingsData').value.trim()||settingsDefaults.user_data_dir;
@@ -594,79 +604,115 @@ async function saveSettings(event) {
   closeModal('settingsDialog');
   setMessage('Codex 環境設定已儲存，下次套用時生效。','success');
  } catch(e){setMessage(e.message||String(e),'error');}
- finally{button.disabled=false;settingsSaving=false;}
+ finally{button.disabled=false;settingsSaving=false;$('settingsRelogin').disabled=false;}
 }
-async function handleCancelLogin() {
- const button=$('cancelLoginButton');
+function loginMessage(text, kind, relogin){
+ if(relogin)$('settingsLoginStatus').textContent=text;
+ else setMessage(text,kind);
+}
+async function handleCancelLogin(relogin=false) {
+ const button=$(relogin?'settingsCancelLogin':'cancelLoginButton');
  button.disabled=true;
  try {
   if(typeof window.cancelLogin!=='function') throw new Error('取消服務尚未就緒');
   const raw=await window.cancelLogin();
   const result=typeof raw==='string'?JSON.parse(raw):raw;
   if(result.error) throw new Error(result.error);
- } catch(error) { button.disabled=false; setMessage(error.message||String(error),'error'); }
+ } catch(error) { button.disabled=false; loginMessage(error.message||String(error),'error',relogin); }
 }
-async function login() {
+function login() {
  const email=$('email').value.trim();
  if(!email || !$('email').checkValidity()){setMessage('請輸入有效的 Codex 帳號 Email。','error');$('email').focus();return;}
+ return runLogin('',email);
+}
+async function runLogin(accountID, email){
+ const relogin=Boolean(accountID);
  const button=$('loginButton');
- if(button.disabled) return;
+ const cancel=$(relogin?'settingsCancelLogin':'cancelLoginButton');
+ if(relogin && (activeModal!=='settingsDialog' || $('settingsRelogin').disabled))return;
+ if(button.disabled){
+  if(relogin)loginMessage('已有登入流程進行中。','error',true);
+  return;
+ }
+ const start=relogin?window.startAccountRelogin:window.startLogin;
+ button.disabled=true;
+ if(relogin){
+  settingsRelogging=true;
+  $('settingsSave').disabled=true;
+  $('settingsRelogin').hidden=true;
+ }else{
+  button.classList.add('loading');
+ }
+ cancel.hidden=false;
+ cancel.disabled=false;
+ if(relogin)cancel.focus();
  try {
-  button.disabled=true; button.classList.add('loading');
-  $('cancelLoginButton').hidden=false;
-  $('cancelLoginButton').disabled=false;
-  setMessage('正在開啟瀏覽器，請完成 Codex 授權…');
-  if(typeof window.startLogin!=='function') throw new Error('登入服務尚未就緒，請稍後重試。');
+  loginMessage('正在開啟瀏覽器，請完成 Codex 授權…','',relogin);
+  if(typeof start!=='function')throw new Error('登入服務尚未就緒，請稍後重試。');
   const completion=new Promise(resolve=>{window.resolveLogin=resolve;});
-  const raw=await window.startLogin(email);
+  const raw=await start(relogin?accountID:email);
   let result=typeof raw==='string'?JSON.parse(raw):raw;
-  if(!result || typeof result!=='object') throw new Error('登入服務沒有回傳有效結果。');
-  if(result.pending) result=await completion;
-  if(result.cancelled){setMessage('已取消登入。');return;}
-  if(result.error) throw new Error(result.error);
-  $('email').value='';
+  if(result?.pending)result=await completion;
+  if(!result || typeof result!=='object')throw new Error('登入服務沒有回傳有效結果。');
+  if(result.cancelled){
+   loginMessage('已取消登入。','',relogin);
+   return;
+  }
+  if(result.error)throw new Error(result.error);
+  if(!relogin)$('email').value='';
   await loadAccounts();
-
-  setMessage('Codex 登入成功，帳號已儲存。','success');
+  loginMessage(relogin?'重新登入成功，已更新帳號登入資料。':'Codex 登入成功，帳號已儲存。','success',relogin);
  } catch(error) {
-  setMessage(error.message||String(error),'error');
+  loginMessage(error.message||String(error),'error',relogin);
  } finally {
-  button.disabled=false; button.classList.remove('loading');
-  $('cancelLoginButton').hidden=true;
   window.resolveLogin=null;
+  button.disabled=false;
+  cancel.hidden=true;
+  if(relogin){
+   settingsRelogging=false;
+   $('settingsSave').disabled=false;
+   $('settingsRelogin').hidden=false;
+   if(document.activeElement===cancel || document.activeElement===document.body)$('settingsRelogin').focus();
+  }else{
+   button.classList.remove('loading');
+  }
  }
 }
 async function handleExportAccounts(){try{const r=JSON.parse(await window.exportAccounts());if(r.error)throw Error(r.error);setMessage('帳號已匯出。','success')}catch(e){setMessage(e.message||String(e),'error')}}
 async function handleImportAccounts(){try{const r=JSON.parse(await window.importAccounts());if(r.error)throw Error(r.error);await loadAccounts();setMessage('帳號已匯入。','success')}catch(e){setMessage(e.message||String(e),'error')}}
 async function handleDetectCurrent() { try { if (typeof window.detectCurrent !== 'function') throw new Error('偵測服務尚未就緒，請重新啟動 App'); const raw=await window.detectCurrent(); const r=typeof raw==='string'?JSON.parse(raw):raw; if (!r || typeof r !== 'object') throw new Error('偵測服務回傳格式錯誤'); if(r.error) throw new Error(r.error); await loadAccounts(); setMessage(`已偵測並儲存 ${r.count} 個使用中的帳號。`,'success'); } catch(e) { setMessage(e.message||String(e),'error'); } }
-function showDialog(title, text, okLabel='確認套用', confirmMode=true) {
+function showDialog(title, text, okLabel='確認套用', confirmMode=true, alternativeLabel='') {
  if(activeModal)return Promise.resolve(false);
  return new Promise(resolve => {
   $('dialogTitle').textContent=title;
   $('dialogText').textContent=text;
   $('dialogOK').textContent=okLabel;
   $('dialogCancel').hidden=!confirmMode;
+  $('dialogAlternative').textContent=alternativeLabel;
+  $('dialogAlternative').hidden=!alternativeLabel;
   openModal('dialog',confirmMode?'dialogCancel':'dialogOK');
   const done=value=>{
    closeModal('dialog');
    $('dialogCancel').onclick=null;
    $('dialogOK').onclick=null;
+   $('dialogAlternative').onclick=null;
    resolve(value);
   };
   $('dialogCancel').onclick=()=>done(false);
   $('dialogOK').onclick=()=>done(true);
+  $('dialogAlternative').onclick=()=>done('alternative');
  });
 }
 async function handleApplyAccount(id) {
  if(applyBusy || removeBusy || activeModal)return;
  applyBusy=true;
  try {
-  const confirmed=await showDialog('套用 Codex 帳號','這會更新帳號資料與環境參數。套用後會依原始目錄啟動 Codex App。是否繼續？');
+  const confirmed=await showDialog('套用 Codex 帳號','這會更新帳號資料與環境參數。選擇「套用後啟動」會關閉使用相同目錄的 Codex App，再重新啟動；選擇「套用後不啟動」會保留現有 Codex 執行，不另行啟動。','套用後啟動',true,'套用後不啟動');
   if(!confirmed)return;
   setMessage('正在更新帳號資料與環境參數…');
   if(typeof window.useAccount!=='function')throw new Error('套用服務尚未就緒，請重新啟動 CodexSwitch');
   const completion=new Promise(resolve=>{window.resolveApply=resolve;});
-  const raw=await window.useAccount(id);
+  const raw=await window.useAccount(id,confirmed===true);
   let result=typeof raw==='string'?JSON.parse(raw):raw;
   if(result?.pending)result=await completion;
   if(!result || result.error)throw new Error(result&&result.error||'套用服務回傳格式錯誤');

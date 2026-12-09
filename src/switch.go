@@ -180,12 +180,26 @@ func environmentFile(a Account, authPath string) []byte {
 	return []byte(text)
 }
 
-func (m *loginManager) useAccount(id string) (switchResult, error) {
+func authLastRefresh(raw json.RawMessage) time.Time {
+	var metadata struct {
+		LastRefresh time.Time `json:"last_refresh"`
+	}
+	if json.Unmarshal(raw, &metadata) != nil {
+		return time.Time{}
+	}
+	return metadata.LastRefresh
+}
+
+func (m *loginManager) useAccount(id string, launch bool) (switchResult, error) {
 	m.authMu.Lock()
 	defer m.authMu.Unlock()
-	exe, err := resolveCodexExecutable()
-	if err != nil {
-		return switchResult{}, err
+	var exe string
+	if launch {
+		var err error
+		exe, err = resolveCodexExecutable()
+		if err != nil {
+			return switchResult{}, err
+		}
 	}
 	var target Account
 	for _, a := range m.store.list() {
@@ -228,8 +242,10 @@ func (m *loginManager) useAccount(id string) (switchResult, error) {
 	if err := validateFileTargets([]string{authPath, envPath, profilePath, storePath, filepath.Join(filepath.Dir(storePath), ".accounts.lock")}); err != nil {
 		return switchResult{}, err
 	}
-	if err := closeTargetCodex(home, userData, runningCodexInstances, terminateCodexInstance); err != nil {
-		return switchResult{}, err
+	if launch {
+		if err := closeTargetCodex(home, userData, runningCodexInstances, terminateCodexInstance); err != nil {
+			return switchResult{}, err
+		}
 	}
 
 	// Preserve freshly rotated credentials for the outgoing account before replacement.
@@ -242,6 +258,10 @@ func (m *loginManager) useAccount(id string) (switchResult, error) {
 		if e == nil {
 			for _, old := range m.store.list() {
 				if strings.EqualFold(old.Email, active.Email) {
+					// 現有 Codex 的登入檔可能早於 CodexSwitch 重新登入取得的憑證。
+					if authLastRefresh(old.Auth).After(authLastRefresh(active.Auth)) {
+						break
+					}
 					active.ID = old.ID
 					active.CreatedAt = old.CreatedAt
 					if e = m.store.upsert(active); e != nil {
@@ -278,6 +298,9 @@ func (m *loginManager) useAccount(id string) (switchResult, error) {
 	profile, _ := json.Marshal(activeProfile{AuthPath: authPath, UserDataDir: userData})
 	if err = replaceFiles([]fileUpdate{{authPath, next}, {envPath, environmentFile(validated, authPath)}, {profilePath, profile}}); err != nil {
 		return switchResult{}, err
+	}
+	if !launch {
+		return switchResult{Email: validated.Email, EnvPath: envPath}, nil
 	}
 	// Start Codex with the same per-process environment model as runMyCodex.command.
 	cmd := exec.Command(exe)

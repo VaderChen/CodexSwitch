@@ -141,14 +141,14 @@ func main() {
 	})
 	// 登入在背景執行，避免阻塞 WebView 與取消操作。
 	var cancelLogin context.CancelFunc
-	w.Bind("startLogin", func(email string) string {
+	beginLogin := func(email, targetID string) string {
 		if cancelLogin != nil {
 			return `{"error":"已有登入流程進行中"}`
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancelLogin = cancel
 		go func() {
-			a, err := manager.start(ctx, email)
+			a, err := manager.start(ctx, email, targetID)
 			result := map[string]any{"account": a.Public()}
 			if err != nil {
 				result = map[string]any{"error": err.Error()}
@@ -164,6 +164,13 @@ func main() {
 			})
 		}()
 		return `{"pending":true}`
+	}
+	w.Bind("startLogin", func(email string) string { return beginLogin(email, "") })
+	w.Bind("startAccountRelogin", func(id string) string {
+		if id == "" {
+			return `{"error":"找不到此帳號，請重新整理列表"}`
+		}
+		return beginLogin("", id)
 	})
 	w.Bind("cancelLogin", func() string {
 		if cancelLogin != nil {
@@ -181,13 +188,13 @@ func main() {
 		return string(b)
 	})
 	applyBusy := false
-	w.Bind("useAccount", func(id string) map[string]any {
+	w.Bind("useAccount", func(id string, launch bool) map[string]any {
 		if applyBusy {
 			return map[string]any{"error": "正在套用帳號，請稍候"}
 		}
 		applyBusy = true
 		go func() {
-			r, err := manager.useAccount(id)
+			r, err := manager.useAccount(id, launch)
 			var result any = r
 			if err != nil {
 				result = map[string]any{"error": err.Error()}

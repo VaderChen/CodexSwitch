@@ -122,7 +122,11 @@ func (s *accountStore) list() []Account {
 	return result
 }
 
-func (s *accountStore) upsert(a Account) (err error) {
+func (s *accountStore) upsert(a Account) error {
+	return s.saveAccount(a, "")
+}
+
+func (s *accountStore) saveAccount(a Account, targetID string) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := append([]Account(nil), s.accounts...)
@@ -133,7 +137,7 @@ func (s *accountStore) upsert(a Account) (err error) {
 	}()
 
 	for i := range s.accounts {
-		if strings.EqualFold(s.accounts[i].Email, a.Email) {
+		if (targetID == "" || s.accounts[i].ID == targetID) && strings.EqualFold(s.accounts[i].Email, a.Email) {
 			old := s.accounts[i]
 			a.ID = old.ID
 			a.CreatedAt = old.CreatedAt
@@ -147,6 +151,9 @@ func (s *accountStore) upsert(a Account) (err error) {
 			s.accounts[i] = a
 			return s.saveLocked()
 		}
+	}
+	if targetID != "" {
+		return errors.New("找不到原帳號，請重新整理列表")
 	}
 	s.accounts = append(s.accounts, a)
 	return s.saveLocked()
@@ -196,6 +203,7 @@ type callbackResult struct {
 }
 type pendingLogin struct {
 	state, verifier, email string
+	targetID               string
 	result                 chan callbackResult
 }
 
@@ -218,7 +226,19 @@ func randomString(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func (m *loginManager) start(ctx context.Context, email string) (Account, error) {
+func (m *loginManager) start(ctx context.Context, email, targetID string) (Account, error) {
+	if targetID != "" {
+		email = ""
+		for _, account := range m.store.list() {
+			if account.ID == targetID {
+				email = account.Email
+				break
+			}
+		}
+		if email == "" {
+			return Account{}, errors.New("找不到此帳號，請重新整理列表")
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return Account{}, err
 	}
@@ -248,7 +268,7 @@ func (m *loginManager) start(ctx context.Context, email string) (Account, error)
 		m.mu.Unlock()
 		return Account{}, fmt.Errorf("無法啟動登入回呼（1455 埠），請先結束其他登入流程：%w", err)
 	}
-	p := &pendingLogin{state: state, verifier: verifier, email: email, result: make(chan callbackResult, 1)}
+	p := &pendingLogin{state: state, verifier: verifier, email: email, targetID: targetID, result: make(chan callbackResult, 1)}
 	m.pending, m.listener = p, ln
 	m.server = &http.Server{Handler: http.HandlerFunc(m.handleCallback)}
 	go m.server.Serve(ln)
@@ -268,6 +288,9 @@ func (m *loginManager) start(ctx context.Context, email string) (Account, error)
 	q.Set("id_token_add_organizations", "true")
 	q.Set("codex_cli_simplified_flow", "true")
 	q.Set("originator", "pi")
+	if targetID != "" {
+		q.Set("prompt", "login")
+	}
 	if err := ctx.Err(); err != nil {
 		return Account{}, err
 	}
@@ -320,7 +343,7 @@ func (m *loginManager) handleCallback(w http.ResponseWriter, r *http.Request) {
 	default:
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, `<html><body style="font-family:-apple-system;padding:40px"><h2>CodexSwitch 登入完成</h2><p>可以關閉此分頁並返回應用程式。</p></body></html>`)
+	fmt.Fprint(w, `<html><body style="font-family:-apple-system;padding:40px"><h2>已收到 CodexSwitch 登入回應</h2><p>請返回應用程式查看登入結果。</p></body></html>`)
 }
 
 func (m *loginManager) complete(ctx context.Context, p *pendingLogin, redirect string, q url.Values) (Account, error) {
@@ -377,7 +400,7 @@ func (m *loginManager) complete(ctx context.Context, p *pendingLogin, redirect s
 	if json.Unmarshal(payload, &claims) != nil {
 		return Account{}, errors.New("帳號識別資訊無效")
 	}
-	raw, err := json.Marshal(map[string]any{"auth_mode": "chatgpt", "OPENAI_API_KEY": nil, "tokens": map[string]string{"id_token": t.IDToken, "access_token": t.AccessToken, "refresh_token": t.RefreshToken, "account_id": claims.Auth.AccountID}, "last_refresh": time.Now().UTC().Format(time.RFC3339)})
+	raw, err := json.Marshal(map[string]any{"auth_mode": "chatgpt", "OPENAI_API_KEY": nil, "tokens": map[string]string{"id_token": t.IDToken, "access_token": t.AccessToken, "refresh_token": t.RefreshToken, "account_id": claims.Auth.AccountID}, "last_refresh": time.Now().UTC().Format(time.RFC3339Nano)})
 	if err != nil {
 		return Account{}, err
 	}
@@ -389,10 +412,18 @@ func (m *loginManager) complete(ctx context.Context, p *pendingLogin, redirect s
 	if t.ExpiresIn > 0 {
 		a.ExpiresAt = now.Add(time.Duration(t.ExpiresIn) * time.Second)
 	}
+	m.authMu.Lock()
+	defer m.authMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return Account{}, err
 	}
-	if err := m.store.upsert(a); err != nil {
+	if p.targetID != "" {
+		if !strings.EqualFold(a.Email, p.email) {
+			return Account{}, errors.New("登入帳號不符，請使用 " + p.email + " 重新登入")
+		}
+		a.ID = p.targetID
+	}
+	if err := m.store.saveAccount(a, p.targetID); err != nil {
 		return Account{}, err
 	}
 	return a, nil

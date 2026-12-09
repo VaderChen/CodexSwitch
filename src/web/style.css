@@ -29,6 +29,12 @@ footer{margin-top:auto;padding-bottom:24px}
 .cancel-login[hidden]{display:none}
 
 .account-settings{flex-shrink:0;font-size:21px}.account-settings:hover{background:#e4dcff}.account-settings:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.settings-dialog{width:min(520px,calc(100% - 36px))}.settings-dialog label{display:block;color:var(--text);margin:16px 0 7px}.settings-dialog input{display:block;width:100%;font-size:13px}.settings-dialog .settings-hint{margin-top:14px;font-size:12px}
+.settings-account-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.settings-account-row p{min-width:0;overflow-wrap:anywhere}
+.settings-account-row button{flex:none}
+.settings-account-row button[hidden]{display:none}
+.settings-account-row button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#settingsLoginStatus:not(:empty){margin-top:8px}
 
 /* 拖曳帳號資訊以調整排列；操作按鈕維持原有功能。 */
 .account-info[draggable=true]{cursor:grab}.account-info[draggable=true]:active{cursor:grabbing}

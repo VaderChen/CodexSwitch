@@ -72,7 +72,7 @@ func TestCodexExecutableOverrideBeforeAnyWrite(t *testing.T) {
 		t.Fatal("必須拒絕不存在的執行檔")
 	}
 	s := &accountStore{path: filepath.Join(t.TempDir(), "accounts.json")}
-	if _, err := newLoginManager(s).useAccount("invalid"); err == nil {
+	if _, err := newLoginManager(s).useAccount("invalid", true); err == nil {
 		t.Fatal("無效執行檔不可套用")
 	}
 	entries, _ := os.ReadDir(filepath.Dir(s.path))

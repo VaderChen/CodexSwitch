@@ -152,3 +152,42 @@ test('設定儲存及刷新完成前保持對話框，完成後還原焦點',asy
  assert.equal(await page.evaluate(()=>document.activeElement.dataset.action),'settings');
  assert.equal(await page.evaluate(()=>document.activeElement.closest('.account')?.dataset.accountId),'one');
 });
+
+test('套用對話框提供三個選項，並傳遞啟動選擇',async t=>{
+ const page=await harness(t);
+ await page.evaluate(()=>{window.applyOptions=[];window.useAccount=async(id,launch)=>{window.applyOptions.push([id,launch]);return {email:'one@example.invalid'}}});
+ for(const [button,launch] of [['dialogCancel',null],['dialogOK',true],['dialogAlternative',false]]){
+  await page.locator('.account').first().locator('[data-action="apply"]').click();
+  assert.deepEqual(await page.locator('#dialog button:visible').allTextContents(),['取消','套用後啟動','套用後不啟動']);
+  await page.locator('#'+button).click();
+  if(launch!==null){
+   await page.waitForFunction(()=>document.querySelector('#dialogTitle').textContent==='套用完成');
+   assert.deepEqual(await page.locator('#dialog button:visible').allTextContents(),['關閉']);
+   await page.locator('#dialogOK').click();
+  }
+  await page.waitForFunction(()=>!applyBusy);
+ }
+ assert.deepEqual(await page.evaluate(()=>window.applyOptions),[['one',true],['one',false]]);
+});
+
+test('從設定視窗重新登入指定帳號，並保留尚未儲存的設定',async t=>{
+ const page=await harness(t);
+ await page.evaluate(()=>{
+  window.reloginIDs=[];
+  window.startAccountRelogin=async id=>{window.reloginIDs.push(id);return {pending:true}};
+  window.cancelLogin=async()=>{window.resolveLogin({cancelled:true});return {ok:true}};
+ });
+ await page.locator('.account').nth(1).locator('.account-settings').click();
+ await page.locator('#settingsHome').fill('/fixture/unsaved');
+ const relogin=page.getByRole('button',{name:'重新登入',exact:true});
+ await relogin.click();
+ assert.equal(await page.locator('#settingsSave').isDisabled(),true);
+ await page.getByRole('button',{name:'取消登入',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#settingsLoginStatus').textContent==='已取消登入。');
+ await relogin.click();
+ await page.evaluate(()=>window.resolveLogin({account:{id:'two'}}));
+ await page.waitForFunction(()=>document.querySelector('#settingsLoginStatus').textContent.includes('重新登入成功'));
+ assert.deepEqual(await page.evaluate(()=>window.reloginIDs),['two','two']);
+ assert.equal(await page.locator('#settingsHome').inputValue(),'/fixture/unsaved');
+ assert.equal(await page.locator('#settingsSave').isEnabled(),true);
+});
